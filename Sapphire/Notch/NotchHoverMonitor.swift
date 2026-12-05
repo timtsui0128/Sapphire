@@ -9,6 +9,7 @@ import Cocoa
 @MainActor
 struct NotchHoverMonitorHandlers {
     var onPointerEvent: () -> Void
+    var onExternalMouseDown: () -> Void = {}
     var onMouseDrag: (_ isInside: Bool, _ screenLocation: NSPoint) -> Void
     var onMouseDragEnded: (_ screenLocation: NSPoint) -> Void
     var onFileDrag: (_ isTargeted: Bool, _ screenLocation: NSPoint) -> Void
@@ -330,6 +331,7 @@ final class NotchHoverMonitor {
         self.probeWindow = probe
         self.dropWindow = drop
         dropArmMouseDownToken = EventMonitorHub.shared.register(for: .leftMouseDown) { [weak self] _ in
+            self?.handlers?.onExternalMouseDown()
             self?.armDropZoneForPotentialDrag()
         }
 
@@ -548,6 +550,7 @@ final class NotchHoverMonitor {
                 let location = self.screenLocation(for: event)
                 switch event.type {
                 case .leftMouseDown:
+                    if event.window !== self.notchWindow { self.handlers?.onExternalMouseDown() }
                     self.armDropZoneForPotentialDrag()
                     self.armForPotentialMouseDrag(at: location)
                 case .leftMouseDragged:

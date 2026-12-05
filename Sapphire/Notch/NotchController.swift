@@ -423,7 +423,7 @@ struct NotchController: View {
     }
 
     private var isSnapDragActivationEnabled: Bool {
-        settings.settings.snapDragEnabled || (windowDrag.isDragging && settings.settings.snapOnWindowDragEnabled)
+        settings.settings.showSnapLayoutsOnWindowDrag && windowDrag.isDragging
     }
 
     private var isPointerInteractionActive: Bool {
@@ -1043,6 +1043,14 @@ struct NotchController: View {
                 if !pinned { evaluateCollapseIfCursorOutsideHoverZone() }
                 reevaluatePointerInteraction()
             }
+            .onChange(of: settings.settings.showSnapLayoutsOnWindowDrag) { _, enabled in
+                guard !enabled else { return }
+                scratch.snapActivationHint.hide()
+                dragManager.cancelActivation()
+                if navigationStack.last == .snapZones { dismissActiveSnapZones() }
+                hoverMonitor?.setExternalMouseDragActive(false)
+                scratch.isHandlingActiveWindowDrag = false
+            }
             .onChange(of: settings.settings.pinEnabled) { _, enabled in
                 if !enabled { isPinned = false }
             }
@@ -1145,7 +1153,7 @@ struct NotchController: View {
             return
         }
 
-        guard settings.settings.snapOnWindowDragEnabled,
+        guard settings.settings.showSnapLayoutsOnWindowDrag,
               !shouldSuppressSnapZoneActivation else { return }
         let mouseLocation = NSEvent.mouseLocation
         let notchScreen = assignedScreen
@@ -1196,7 +1204,7 @@ struct NotchController: View {
             return
         }
 
-        guard settings.settings.snapOnWindowDragEnabled,
+        guard settings.settings.showSnapLayoutsOnWindowDrag,
               !windowDrag.isSnapZoneDismissedForCurrentDrag,
               cursorIsOnMyScreen else { return }
         handleWindowDragDisplayChange(windowDrag.cursorDisplayID)
@@ -2614,7 +2622,7 @@ struct NotchController: View {
         scratch.isCollapseTimerActive = false
 
         if isDragging {
-            guard dragManager.isDraggingInActivationZone,
+            guard isSnapDragActivationEnabled, dragManager.isDraggingInActivationZone,
                   NSEvent.pressedMouseButtons & 1 != 0,
                   !shouldBlockNotchExpansionWhileLocked,
                   !shouldSuppressSnapZoneActivation else { return }
@@ -2631,17 +2639,15 @@ struct NotchController: View {
                 navigationStack = [.fileShelfLanding]
 
             } else {
-                if isSnapDragActivationEnabled {
-                    self.navigationStack = [.snapZones]
-                    notchState = .clickExpanded
-                }
+                self.navigationStack = [.snapZones]
+                notchState = .clickExpanded
             }
 
         } else {
             guard navigationStack.last == .snapZones else { return }
             try? await Task.sleep(for: .milliseconds(50))
             guard !dragManager.isDraggingInActivationZone else { return }
-            (NSApp.delegate as? AppDelegate)?.revertNotchWindowFocus(notchWindow)
+            (NSApp.delegate as? AppDelegate)?.revertNotchWindowFocus(notchWindow, restorePreviousApplication: false)
 
             if dragState.didJustDrop {
                 return
@@ -2661,11 +2667,11 @@ struct NotchController: View {
     }
 
     private func finishWindowDrag() {
+        guard navigationStack.last == .snapZones else { return }
         scratch.collapseTask?.cancel()
         scratch.isCollapseTimerActive = false
-        (NSApp.delegate as? AppDelegate)?.revertNotchWindowFocus(notchWindow)
+        (NSApp.delegate as? AppDelegate)?.revertNotchWindowFocus(notchWindow, restorePreviousApplication: false)
 
-        guard navigationStack.last == .snapZones else { return }
         scratch.dragEndCollapseTask?.cancel()
         scratch.dragEndCollapseTask = Task { @MainActor in
             try? await Task.sleep(for: .milliseconds(100))
@@ -3134,6 +3140,9 @@ struct NotchController: View {
             window: window,
             handlers: NotchHoverMonitorHandlers(
                 onPointerEvent: { refreshNotchInteractionState() },
+                onExternalMouseDown: { [weak window] in
+                    (window as? DynamicFocusWindow)?.mouseInputGate.externalPrimaryMouseDown()
+                },
                 onMouseDrag: { isInside, location in
                     handleProbeMouseDrag(isInside: isInside, screenLocation: location)
                 },
@@ -3181,6 +3190,7 @@ struct NotchController: View {
     }
 
     private func handleProbeMouseDrag(isInside: Bool, screenLocation: NSPoint) {
+        guard isSnapDragActivationEnabled else { return }
         updateSnapActivationHint(at: screenLocation)
         if shouldYieldWindowDragToSystem(at: screenLocation) {
             windowDrag.yieldSnapZonesToSystem()
@@ -3193,7 +3203,7 @@ struct NotchController: View {
             scratch.dragEndCollapseTask = nil
         }
         if windowDrag.isDragging,
-           settings.settings.snapOnWindowDragEnabled,
+           settings.settings.showSnapLayoutsOnWindowDrag,
            !shouldSuppressSnapZoneActivation {
             let isOnThisScreen = assignedScreen.map {
                 NotchDisplayTargeting.screen(containing: screenLocation)?.displayID == $0.displayID
@@ -3211,14 +3221,14 @@ struct NotchController: View {
         if isInside || scratch.isHandlingActiveWindowDrag || navigationStack.last == .snapZones {
             updateNotchDragLocation(from: screenLocation)
         }
-        guard isSnapDragActivationEnabled, !shouldBlockNotchExpansionWhileLocked else {
+        guard !shouldBlockNotchExpansionWhileLocked else {
             dragManager.cancelActivation()
             return
         }
         dragManager.updateDrag(
             isInsideActivationZone: isInsideSnapActivationRegion(screenLocation),
             canActivate: {
-                !shouldSuppressSnapZoneActivation
+                isSnapDragActivationEnabled && !shouldSuppressSnapZoneActivation
                     && isInsideSnapActivationRegion(NSEvent.mouseLocation)
             }
         )
@@ -3248,7 +3258,7 @@ struct NotchController: View {
     }
 
     private func updateSnapActivationHint(at location: NSPoint) {
-        guard windowDrag.isDragging, settings.settings.snapOnWindowDragEnabled,
+        guard windowDrag.isDragging, settings.settings.showSnapLayoutsOnWindowDrag,
               NSEvent.pressedMouseButtons & 1 != 0,
               !shouldSuppressSnapZoneActivation, !shouldBlockNotchExpansionWhileLocked,
               !isManuallyHidden, !isFileDragSessionInProgress, !isFileDropTargeted,
@@ -3267,6 +3277,8 @@ struct NotchController: View {
     }
 
     private func handleProbeMouseDragEnded(at screenLocation: NSPoint) {
+        guard settings.settings.showSnapLayoutsOnWindowDrag,
+              windowDrag.snapTarget != nil else { return }
         scratch.snapActivationHint.hide()
         // The final mouse-up can arrive before the last motion sample.
         if shouldYieldWindowDragToSystem(at: screenLocation) {
@@ -3284,8 +3296,9 @@ struct NotchController: View {
             finalSnapZone = activeSnapZone
         }
 
-        if let finalSnapZone, NSEvent.pressedMouseButtons & 1 == 0, !windowDrag.shouldIgnoreSnapRelease {
-            SnappingManager.snap(zone: finalSnapZone, target: windowDrag.snapTarget,
+        if settings.settings.showSnapLayoutsOnWindowDrag, let target = windowDrag.snapTarget,
+           let finalSnapZone, NSEvent.pressedMouseButtons & 1 == 0, !windowDrag.shouldIgnoreSnapRelease {
+            SnappingManager.snap(zone: finalSnapZone, target: target,
                                  screen: assignedScreen, afterWindowDrag: true)
         }
         activeSnapZone = nil

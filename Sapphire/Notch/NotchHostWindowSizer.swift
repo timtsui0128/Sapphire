@@ -89,14 +89,17 @@ final class NotchHostWindowSizer {
             screenFrame: screen.frame,
             scale: screen.backingScaleFactor
         )
-        shrinkTask?.cancel()
-        shrinkTask = nil
         apply(grown, to: window, on: screen)
 
         guard !Self.approximatelyEqual(grown, target) else {
+            shrinkTask?.cancel()
+            shrinkTask = nil
             settledNotchSize = newExtent.notchSize
             return
         }
+        // Settle against the latest extent. Repeated layout updates must not
+        // keep postponing the same shrink after a drag has ended.
+        guard shrinkTask == nil else { return }
         shrinkTask = Task { @MainActor [weak self] in
             try? await Task.sleep(for: Self.shrinkDelay)
             while !Task.isCancelled, let end = self?.morphEngine?.endTime {
@@ -115,11 +118,7 @@ final class NotchHostWindowSizer {
         settledNotchSize = extent.notchSize
         let fitted = Self.frame(for: extent, on: screen)
         if Self.isWithin(window.frame, screen.frame),
-           window.frame.width >= fitted.width, window.frame.height >= fitted.height,
-           abs(window.frame.midX - fitted.midX) <= 0.5, abs(window.frame.maxY - fitted.maxY) <= 0.5 {
-            return
-        }
-        guard !Self.isSlightlyLarger(window.frame, than: fitted, slack: Self.shrinkSlack) else { return }
+           Self.isSlightlyLarger(window.frame, than: fitted, slack: Self.shrinkSlack) { return }
         apply(fitted, to: window, on: screen)
     }
 

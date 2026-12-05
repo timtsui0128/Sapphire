@@ -1812,8 +1812,8 @@ struct Settings: Codable, Equatable {
     var effectiveVolumeHUDStyle: HUDStyle { volumeHUDShowDots ? .dots : volumeHUDStyle }
     var effectiveBrightnessHUDStyle: HUDStyle { brightnessHUDShowDots ? .dots : brightnessHUDStyle }
     var snapZoneViewMode: SnapZoneViewMode = .multi
-    var snapDragEnabled: Bool = true
-    var snapOnWindowDragEnabled: Bool = true
+    // Older builds enabled both generic drag triggers by default. Require a fresh opt-in.
+    var showSnapLayoutsOnWindowDrag: Bool = false
     var snapActivationDelay: Double = 0.45
     var snapWindowAnimation: SnapWindowAnimation = .fast
     var defaultSnapLayout: SnapLayout = LayoutTemplate.columns

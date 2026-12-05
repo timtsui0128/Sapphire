@@ -4093,14 +4093,9 @@ struct SnapZonesSettingsView: View {
 
                 VStack(alignment: .leading, spacing: 0) {
                     ToggleRow(
-                        title: "Activate on Drag",
-                        description: "Drag toward the top center to reveal the Snap Zones target, then pause inside it. The top edge stays available for Mission Control.",
-                        isOn: $settings.settings.snapDragEnabled
-                    )
-                    ToggleRow(
-                        title: "Activate on Window Drag",
-                        description: "Drag a window toward the top center to reveal a visible target. Pause inside the highlighted target for layouts, or continue to the top edge for Mission Control. Hold Command to bypass snapping.",
-                        isOn: $settings.settings.snapOnWindowDragEnabled
+                        title: "Show layouts when dragging a window",
+                        description: "Pause a moving window over the top-center target to choose a layout. Hold Command to skip it.",
+                        isOn: $settings.settings.showSnapLayoutsOnWindowDrag
                     )
 
                     Divider().padding(.leading, 20)
@@ -4122,6 +4117,7 @@ struct SnapZonesSettingsView: View {
                         }
                     }
                     .padding()
+                    .disabled(!settings.settings.showSnapLayoutsOnWindowDrag)
 
                     Divider().padding(.leading, 20)
 

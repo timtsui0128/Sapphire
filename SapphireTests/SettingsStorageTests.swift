@@ -174,6 +174,23 @@ struct CodableColorEncodingTests {
 
 @Suite("Settings payload storage")
 struct SettingsPayloadStorageTests {
+    @Test func automaticSnapLayoutsRequireExplicitOptInAfterUpgrade() throws {
+        var settings = Settings()
+        #expect(!settings.showSnapLayoutsOnWindowDrag)
+        settings.snapActivationDelay = 0.8
+        let encoded = try SettingsPersistence.encoder.encode(settings)
+        var legacy = try #require(JSONSerialization.jsonObject(with: encoded) as? [String: Any])
+        legacy.removeValue(forKey: "showSnapLayoutsOnWindowDrag")
+        legacy["snapDragEnabled"] = true
+        legacy["snapOnWindowDragEnabled"] = true
+        let oldData = try JSONSerialization.data(withJSONObject: legacy)
+        let upgraded = try #require(SettingsPersistence.decodeFromPayload(oldData))
+        #expect(!upgraded.showSnapLayoutsOnWindowDrag && upgraded.snapActivationDelay == 0.8)
+        settings.showSnapLayoutsOnWindowDrag = true
+        let saved = try SettingsPersistence.encoder.encode(settings)
+        #expect(SettingsPersistence.decodeFromPayload(saved)?.showSnapLayoutsOnWindowDrag == true)
+    }
+
     @Test func stampRoundTripsAndDecodesStrictly() throws {
         let encoded = try SettingsPersistence.encoder.encode(Settings())
         let stamped = SettingsPayloadFormat.stamped(encoded)

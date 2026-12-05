@@ -173,7 +173,6 @@ class ActiveAppMonitor: ObservableObject {
     private var axObserver: AXObserverHandle?
     private var observedPID: pid_t?
     private var mouseUpToken: UUID?
-    private var lastMoveTime: TimeInterval = 0
 
     private let fullScreenQueue = DispatchQueue(label: "com.sapphire.fullscreen-detection", qos: .userInitiated)
     private var fullScreenGeneration = 0
@@ -210,7 +209,7 @@ class ActiveAppMonitor: ObservableObject {
             .store(in: &cancellables)
 
         settingsModel.$settings
-            .map(\.snapOnWindowDragEnabled)
+            .map(\.showSnapLayoutsOnWindowDrag)
             .removeDuplicates()
             .dropFirst()
             .receive(on: DispatchQueue.main)
@@ -340,10 +339,11 @@ class ActiveAppMonitor: ObservableObject {
         teardownAXObserver()
         observedPID = pid
 
-        guard settingsModel.current.snapOnWindowDragEnabled, AccessibilityPermission.isProcessTrusted else { return }
+        guard settingsModel.current.showSnapLayoutsOnWindowDrag, AccessibilityPermission.isProcessTrusted else { return }
 
-        let observer = AXObserverHandle(pid: pid) { window, _ in
-            ActiveAppMonitor.shared.handleWindowMoved(window)
+        let observer = AXObserverHandle(pid: pid) { [weak self] window, _ in
+            // This observer is attached to the main run loop below.
+            MainActor.assumeIsolated { self?.handleWindowMoved(window, from: pid) }
         }
         guard let observer else {
             print("[ActiveAppMonitor] Failed to create AXObserver for PID \(pid)")
@@ -370,22 +370,17 @@ class ActiveAppMonitor: ObservableObject {
         }
     }
 
-    nonisolated func handleWindowMoved(_ window: AXUIElement) {
-        let target = SnapWindowTarget(window: window)
-        Task { @MainActor in
-            let now = CACurrentMediaTime()
-            if now - lastMoveTime < 0.016 { return }
-            lastMoveTime = now
-
-            guard NSEvent.pressedMouseButtons & 1 != 0 else { return }
-
-            if !self.windowDrag.isDragging {
-                self.windowDrag.beginDrag(target: target)
-                self.startMouseUpMonitoring()
-            } else {
-                self.windowDrag.recordDraggedWindowIfNeeded(target)
-            }
-        }
+    private func handleWindowMoved(_ window: AXUIElement, from pid: pid_t) {
+        guard settingsModel.current.showSnapLayoutsOnWindowDrag, pid == observedPID,
+              NSEvent.pressedMouseButtons & 1 != 0, !windowDrag.isDragging else { return }
+        // A focus or tab change can send AXWindowMoved while the button is down.
+        // Quartz motion must belong to this press before it can start snapping.
+        let sincePress = CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: .leftMouseDown)
+        let sinceDrag = CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: .leftMouseDragged)
+        guard SnapActivationRegion.hasDragMotion(sincePress: sincePress, sinceDrag: sinceDrag),
+              let target = SnapWindowTarget(window: window), target.pid == pid else { return }
+        windowDrag.beginDrag(target: target)
+        startMouseUpMonitoring()
     }
 
     private func startMouseUpMonitoring() {

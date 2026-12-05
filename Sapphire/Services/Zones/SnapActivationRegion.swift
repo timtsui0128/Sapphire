@@ -1,3 +1,4 @@
+import Foundation
 import CoreGraphics
 
 /// AppKit screen coordinates. Keep the trigger independent of the expanded
@@ -5,6 +6,10 @@ import CoreGraphics
 enum SnapActivationRegion {
     static let topInset: CGFloat = 48
     static let systemEdgeHeight: CGFloat = 12
+
+    static func hasDragMotion(sincePress: TimeInterval, sinceDrag: TimeInterval) -> Bool {
+        sinceDrag < sincePress
+    }
 
     static func frame(in screen: CGRect, topInset: CGFloat = topInset) -> CGRect {
         guard !screen.isEmpty, !screen.isInfinite, !screen.isNull,

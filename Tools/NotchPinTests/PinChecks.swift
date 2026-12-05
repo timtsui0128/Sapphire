@@ -52,12 +52,21 @@ private func check(_ condition: @autoclosure () -> Bool, _ message: String) thro
             try check(window.ignoresMouseEvents, "A drag/click started in another app must never capture the panel")
         }
         gate.refresh(pointer: NSPoint(x: 1500, y: 1800), pressedButtons: 1)
+        try check(window.ignoresMouseEvents, "An external title-bar drag crossing the visible island must stay with its source")
+        gate.refresh(pointer: NSPoint(x: 1500, y: 1800), pressedButtons: 0)
         let down = NSEvent.mouseEvent(with: .leftMouseDown, location: NSPoint(x: 1500, y: 1800), modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber, context: nil, eventNumber: 1, clickCount: 1, pressure: 1)!
         gate.beginMouseSequence(down)
         gate.refresh(pointer: NSPoint(x: 100, y: 100), pressedButtons: 1)
         try check(!window.ignoresMouseEvents, "A panel-owned drag must retain its mouse-up outside the outline")
         gate.refresh(pointer: NSPoint(x: 100, y: 100), pressedButtons: 0)
         try check(window.ignoresMouseEvents, "A lost mouse-up must clear capture on the next native sample")
+        gate.refresh(pointer: NSPoint(x: 1500, y: 1800), pressedButtons: 0)
+        gate.beginMouseSequence(down)
+        gate.externalPrimaryMouseDown()
+        gate.refresh(pointer: NSPoint(x: 1500, y: 1800), pressedButtons: 1)
+        try check(window.ignoresMouseEvents, "A new external press must cancel stale local capture even if the watchdog missed mouse-up")
+        gate.refresh(pointer: NSPoint(x: 1500, y: 1800), pressedButtons: 0)
+        try check(!window.ignoresMouseEvents, "The next island click must work after an external drag")
         // Exercise the independent timer against an intentionally stale hover state.
         gate.containsPoint = { _ in false }
         window.ignoresMouseEvents = false

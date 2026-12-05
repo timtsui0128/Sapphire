@@ -31740,6 +31740,23 @@
         }
       }
     },
+    "Pause a moving window over the top-center target to choose a layout. Hold Command to skip it.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pause a moving window over the top-center target to choose a layout. Hold Command to skip it."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "拖动窗口并在屏幕顶部中央的目标上停留，即可选择布局。按住 Command 可跳过。"
+          }
+        }
+      }
+    },
     "Pause": {
       "extractionState": "manual",
       "localizations": {
@@ -39964,6 +39981,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "显示锁屏实时活动"
+          }
+        }
+      }
+    },
+    "Show layouts when dragging a window": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show layouts when dragging a window"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "拖动窗口时显示分屏布局"
           }
         }
       }

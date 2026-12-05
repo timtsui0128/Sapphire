@@ -35,9 +35,19 @@ final class NotchMouseInputGate {
 
     func beginMouseSequence(_ event: NSEvent) {
         guard [.leftMouseDown, .rightMouseDown, .otherMouseDown].contains(event.type),
-              isEnabled, window?.ignoresMouseEvents == false,
+              isEnabled, let window, event.windowNumber == window.windowNumber,
               containsPoint?(event.locationInWindow) == true else { return }
         capturedButtons |= 1 << event.buttonNumber
+        // AppKit delivered this press to this panel. The sampling timer may
+        // already have seen the button down before sendEvent receives it.
+        if window.ignoresMouseEvents { window.ignoresMouseEvents = false }
+    }
+
+    func externalPrimaryMouseDown() {
+        // A new press in another window also ends any stale local capture,
+        // even when mouse-up and the next press fell between timer samples.
+        capturedButtons &= ~1
+        refresh()
     }
 
     func endMouseSequence(_ event: NSEvent) {
@@ -48,9 +58,10 @@ final class NotchMouseInputGate {
 
     func refresh(pointer: NSPoint? = nil, pressedButtons: Int? = nil) {
         guard let window else { return }
-        capturedButtons &= pressedButtons ?? NSEvent.pressedMouseButtons
+        let buttons = pressedButtons ?? NSEvent.pressedMouseButtons
+        capturedButtons &= buttons
         let inside = containsPoint?(pointer ?? window.mouseLocationOutsideOfEventStream) == true
-        let receivesMouse = isEnabled && (inside || capturedButtons != 0)
+        let receivesMouse = isEnabled && (capturedButtons != 0 || (buttons == 0 && inside))
         if window.ignoresMouseEvents == receivesMouse {
             window.ignoresMouseEvents = !receivesMouse
         }

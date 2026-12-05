@@ -42,6 +42,12 @@ private func check(_ value: @autoclosure () -> Bool, _ message: String) throws {
     }
 
     @MainActor static func activation() throws {
+        try check(!SnapActivationRegion.hasDragMotion(sincePress: 0.1, sinceDrag: 10),
+                  "A tab click reused mouse motion from an older press")
+        try check(!SnapActivationRegion.hasDragMotion(sincePress: 0, sinceDrag: 0),
+                  "A press without subsequent motion started a drag")
+        try check(SnapActivationRegion.hasDragMotion(sincePress: 0.2, sinceDrag: 0.01),
+                  "A window move with motion in the current press must qualify")
         let displays = [CGRect(x: 0, y: 0, width: 1440, height: 900),
                         CGRect(x: -1920, y: -200, width: 1920, height: 1080),
                         CGRect(x: 100, y: 900, width: 1920, height: 1080)]

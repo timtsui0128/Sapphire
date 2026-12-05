@@ -92,12 +92,36 @@ private struct PanelRoot: View {
             NSApp.setActivationPolicy(.prohibited)
             try geometryChecks()
             try refreshChecks()
+            try await settleAfterDrag()
             try await panelChecks()
             print("PASS: all notch screen-fit checks")
         } catch {
             fputs("FAIL: \(error)\n", stderr)
             exit(1)
         }
+    }
+
+    @MainActor private static func settleAfterDrag() async throws {
+        guard let screen = NSScreen.screens.first else { throw CheckError.failed("Missing screen") }
+        let window = DynamicFocusWindow(contentRect: .zero, styleMask: [.borderless], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.displayID = screen.displayID
+        defer { window.close() }
+        let sizer = NotchHostWindowSizer(window: window)
+        var extent = NotchHostWindowExtent(isFull: true, notchSize: CGSize(width: 190, height: 32),
+                                          notchTopOffset: 0, collapsedHeight: 32, fullBandInset: 0)
+        sizer.update(extent)
+        let expanded = window.frame
+        extent.isFull = false
+        sizer.update(extent)
+        // An unrelated layout refresh arrives halfway through the shrink delay.
+        try await Task.sleep(for: .seconds(2))
+        sizer.update(extent)
+        try await Task.sleep(for: .seconds(2.6))
+        let fitted = NotchHostWindowSizer.frame(for: extent, on: screen)
+        try check(expanded.width > fitted.width && window.frame == fitted && !window.isVisible,
+                  "A collapsed drag panel kept an oversized native window over application title bars")
+        print("PASS: the expanded drag host shrinks to its island after a repeated layout refresh")
     }
 
     @MainActor private static func geometryChecks() throws {
